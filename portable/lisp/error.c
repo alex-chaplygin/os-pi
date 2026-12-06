@@ -6,27 +6,41 @@
 #include "cont.h"
 #include "eval.h"
 
-// точка начала цикла REPL
 extern jmp_buf repl_buf;
 
 void print_debug_lines();
 
-/** 
- * Вывод сообщения об ошибке, трассировка стека.
- *
- * @param str форматная строка "%d %x"
+/**
+ * Проверка обработчика системных ошибок
  */
-void error(char *str, ...)
+int check_error_handler(object_t str)
 {
     extern catch_t catch_buffers[MAX_CATCH_SIZE];
     extern int ct_index_buf;
     for (int i = ct_index_buf; i < MAX_CATCH_SIZE; i++) {
         object_t tag = catch_buffers[i].tag;
         if (TYPE(tag) == SYMBOL && !strcmp(GET_SYMBOL(tag)->str, "ERROR")) {
-            throw(tag, NULLOBJ);
-            return;
+            throw(tag, str);
+            return 1;
         }
     }
+    return 0;
+}
+
+/**
+ * Вывод сообщения об ошибке
+ *
+ * @param str форматная строка "%d %x"
+ */
+void error(char *str, ...)
+{
+    if (check_error_handler(NEW_STRING(str)))
+        return;
+#ifdef VM
+    object_t check_vm_error_handler(object_t str);
+    if (check_vm_error_handler(NEW_STRING(str)))
+        return;
+#endif
 #ifdef OS
     void set_cursor(int x, int y);
     set_cursor(0, 0);

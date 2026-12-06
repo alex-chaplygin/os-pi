@@ -17,6 +17,9 @@ void vm_init(int *prog_mem, int prog_size,
 void vm_run();
 void vm_dump();
 
+// Функция обработки ошибок
+int check_error_handler();
+
 // операции
 void const_inst();
 void jmp_inst();

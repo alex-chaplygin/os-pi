@@ -898,3 +898,18 @@ void vm_run()
 #endif
     }
 }
+
+object_t check_vm_error_handler(object_t str)
+{
+    extern catch_t catch_stack[STACK_SIZE];
+    extern catch_t *catch_top;
+    for (int i = catch_top - catch_stack + 1; i < STACK_SIZE; i++) {
+        object_t label = catch_stack[i].label;
+        if (TYPE(label) == SYMBOL && !strcmp(GET_SYMBOL(label)->str, "ERROR")) {
+            push(label);
+	    throw_inst();
+            return str;
+        }
+    }
+    return NULLOBJ;
+}
