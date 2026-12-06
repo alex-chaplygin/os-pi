@@ -104,11 +104,28 @@ object_t MEMCPY(object_t dst, object_t src, object_t len)
     memcpy((void *)get_value(dst), (void *)get_value(src), get_value(len));
 }
 
+/** 
+ * Запись 4-х байтного числа в память
+ *
+ * @param dst адрес памяти - bignumber
+ * @param src - число
+ *
+ * @return записанное число
+ */
+object_t mem_set_int(object_t dst, object_t src)
+{
+    unsigned int *addr = (unsigned int *)(GET_BIGNUMBER(dst)->value);
+    unsigned int val = (unsigned int)get_value(src);
+    *addr = val;
+    return src;
+}
+
 void graph_init()
 {
     // register_func("GRAPH-SEND-BUFFER", graph_send_buffer);
     register_func("SEND-TEXT-BUFFER", send_text_buffer, 0, 5);
     register_func("SEND-GRAPHICS-BUFFER", send_graphics_buffer, 0, 5);
     register_func("MEMCPY", MEMCPY, 0, 3);
+    register_func("MEM-SET-INT", mem_set_int, 0, 2);
 }
 

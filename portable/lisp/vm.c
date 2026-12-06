@@ -104,6 +104,7 @@ struct prim {
     send_graphics_buffer, 5,
     MEMCPY, 3,
     halt_return, 0,
+    mem_set_int, 2,
 #endif
 };
 
@@ -899,6 +900,14 @@ void vm_run()
     }
 }
 
+/** 
+ * Проверка есть ли обработчик catch с именем 'error.
+ * Если есть, то выполняется переход throw на него
+ *
+ * @param str 
+ *
+ * @return nil
+ */
 object_t check_vm_error_handler(object_t str)
 {
     extern catch_t catch_stack[STACK_SIZE];
