@@ -92,19 +92,33 @@ void hash_remove(symbol_t *s)
  * body: (+ X Y)
  * 
  */
-void test_new_function()
+void test_new_function(int num1, int num2, int num3)
 {
     object_t args;
     object_t body;
     printf("test_new_function: ");
-    object_t xsym = NEW_OBJECT(SYMBOL, new_symbol("X"));
-    object_t ysym = NEW_OBJECT(SYMBOL, new_symbol("Y"));
-    object_t plussym = NEW_OBJECT(SYMBOL, new_symbol("+"));
+    object_t xsym = new_number(num1);
+    object_t ysym = new_number(num2);
+    object_t plussym = new_number(num3);
     args = new_pair(xsym, new_pair(ysym, NULLOBJ));
     body = new_pair(plussym, new_pair(xsym, new_pair(ysym, NULLOBJ)));
     object_t nf = new_function(args, body, NULLOBJ, NULLOBJ);
     ASSERT(TYPE(nf), FUNCTION);
     PRINT(nf);
+}
+
+/**
+ * Создать объект функции, напечатать и проверить тип объекта
+ * args: (X Y)
+ * body: (+ X Y)
+ * 
+ */
+void test_new_prim_function(int num1)
+{
+    object_t nn = new_number(num1);
+    object_t pf = new_prim_function(nn, 0, 1);
+    ASSERT(TYPE(pf), FUNCTION);
+    PRINT(pf);
 }
 
 void test_new_continuation()
@@ -186,24 +200,16 @@ void test_get_float(float number)
 /**
  * Создать две пары и проверить массив пар
  */
-void test_new_pair()
+void test_new_pair(int num1, int num2)
 {
-    object_t o1,o2,o3,o4;
-    o1 = new_number(1);
-    o2 = new_number(2);
-    o3 = new_number(3);
-    o4 = new_number(4);
-    
+    object_t o1 = new_number(num1);
+    object_t o2 = new_number(num2);
     printf("test_new_pair: ");
-    object_t p1 = new_pair(o1, o2);
-    object_t p2 = new_pair(o3, o4);
-    //    printf("p1 = %x, p2 = %x pairs = %x\n", p1, p2, pairs);
-    ASSERT(GET_PAIR(p1)->left, o1);
-    ASSERT(GET_PAIR(p1)->right, o2);
-    ASSERT(GET_PAIR(p2)->left, o3);
-    ASSERT(GET_PAIR(p2)->right, o4);
-    free_pair(GET_PAIR(p1));
-    free_pair(GET_PAIR(p2));
+    object_t p = new_pair(o1, o2);
+    ASSERT(POINTER_TYPE(p), TAG_POINTER);
+    ASSERT(TYPE(p), PAIR);
+    ASSERT(GET_PAIR(p)->left, o1);
+    ASSERT(GET_PAIR(p)->right, o2);
 }
 
 /**
@@ -229,24 +235,6 @@ void test_new_pair()
 //     ASSERT(strcmp(output_buffer, expected_output), 0);
 // }
 
-/** 
- * Создать объект функцию, освободить этот объект и проверить,
- * что он попал в голову списка свободных функций
- */
-void test_free_function()
-{
-    printf("test_free_function: ");
-    reset_mem();
-    object_t xsym = NEW_OBJECT(SYMBOL, new_symbol("X"));
-    object_t ysym = NEW_OBJECT(SYMBOL, new_symbol("Y"));
-    object_t plussym = NEW_OBJECT(SYMBOL, new_symbol("+"));
-    object_t args = new_pair(xsym, new_pair(ysym, NULLOBJ));
-    object_t body = new_pair(plussym, new_pair(xsym, new_pair(ysym, NULLOBJ)));
-    object_t o = new_function(args, body, NULLOBJ, NULLOBJ);
-    ASSERT(TYPE(o), FUNCTION);
-    free_function((function_t *)GET_ADDR(o));
-    ASSERT(free_functions, (function_t *)GET_ADDR(o));
-}
 /**
  * Проверка корректности работы сборщика мусора
  * относительно больших чисел.
@@ -308,31 +296,6 @@ void test_free_array()
     ASSERT(free_arrays->next->next, NULL);
 }
 
-/**
- * Проверка корректности функции освобождения пары
- *  объектов и их дальнейшего переиспользования
- */
-void test_free_pair()
-{
-    printf("test_free_pair: ");
-    reset_mem();
-    int last_num = last_pair;
-    object_t o1,o2;
-    for (int i = last_pair; i < MAX_PAIRS - MAX_PAIRS / 2; i++)
-    {
-        o1 = new_number(i);
-	o2 = new_number(i-1);
-	new_pair(o1, o2);
-    }
-    pair_t *pair1 = &pairs[0];
-    pair_t *pair2 = &pairs[1];
-    free_pair(pair1);
-    //    printf("pair1 = %x, pair2 = %x\n", pair1, pair2);
-    //free_pair(pair2);
-    ASSERT(free_pairs, pair1);
-    ASSERT(free_pairs->next, NULL);
-    /* ASSERT(free_pairs->next->next, NULL); */
-}
 
  /**
   * Создание нового символа и проверка его
@@ -432,59 +395,6 @@ object_t p1;
 
 
 
-/*
- * Создать символ B
- * Присвоить ему значение - объект (1 2)
- * Проверить, что объект не в списке свободных
- */
-void test_garbage_collect_list()
-{
-    printf("test_garbage_collect_list: ");
-    symbol_t *s = new_symbol("B");
-    object_t obj1 = new_number(1);
-    object_t obj2 = new_number(2);
-    object_t p1 = new_pair(obj1, new_pair(obj2, NULLOBJ));
-    s->value = p1;
-    bind_static(NEW_OBJECT(SYMBOL, s));
-    garbage_collect();
-    pair_t *p = free_pairs;
-    while (p != NULL)
-    {
-        if (p == GET_PAIR(p1) || p == GET_PAIR(GET_PAIR(p1)->right))
-        {
-            printf("\nfail_pair\n");
-            return;
-        }
-        p = p->next;
-    }
-    printf("\npairs: OK\n");
-}
-
-/*
- * Создать две п
- * Присвоить левым частям этих пар - числа, а правые ссылались друг на друга
- * Создать два символа, которые ссылаются на эти пары
- * Проверить работу сборщика мусора, у пар поле free должно быть равно нулю.
- */
-void test_garbage_collect_cycle()
-{
-    printf("test_garbage_collect_cycle: ");
-    fflush(stdout);
-    int num1 = 1;
-    symbol_t *s1 = new_symbol("A");
-    symbol_t *s2 = new_symbol("B");
-    object_t p1 = new_pair(new_number(1), NULLOBJ);
-    object_t p2 = new_pair(new_number(2), NULLOBJ);
-    GET_PAIR(p1)->right = p2;
-    GET_PAIR(p2)->right = p1;
-    s1->value = p1;
-    s2->value = p2;
-    bind_static(NEW_OBJECT(SYMBOL, s1));
-    bind_static(NEW_OBJECT(SYMBOL, s2));
-    garbage_collect();
-    ASSERT(GET_PAIR(p1)->free, 0);
-    ASSERT(GET_PAIR(p2)->free, 0);
-}
 
 /**
  * Создать символ B
@@ -630,18 +540,6 @@ void test_new_string()
     ASSERT(strcmp(s->data, "abc"), 0);
 }
 
-/*
- * Освободить пустую пару
- */
-void test_free_pair_empty()
-{
-    printf("test_free_pair_empty: ");
-    if (setjmp(jmp_env) == 0) {
-	free_pair(NULL);
-        FAIL;
-    } else 
-        OK;
-}
 
 /**
  * Проверка корректности функции освобождения строки
@@ -722,50 +620,6 @@ void test_garbage_collect_strings()
 //     ASSERT((regions->next != NULL), 1);
 // }
 
-/*
- * Создать две функции
- * Создать символ и присвоить ему функцию суммирования
- * Выполнить сборку мусора
- * Проверить, что функция суммирования не в списке свободных строк
- */
-void test_garbage_collect_functions()
-{
-    printf("test_garbage_collect_functions: ");
-    
-    object_t args1;
-    object_t body1;
-    object_t xsym = NEW_OBJECT(SYMBOL, new_symbol("X"));
-    object_t ysym = NEW_OBJECT(SYMBOL, new_symbol("Y"));
-    object_t plussym = NEW_OBJECT(SYMBOL, new_symbol("+"));
-    args1 = new_pair(xsym, new_pair(ysym, NULLOBJ));
-    body1 = new_pair(plussym, new_pair(xsym, new_pair(ysym, NULLOBJ)));
-    object_t funsum = new_function(args1, body1, NULLOBJ, NULLOBJ);
-
-    object_t args2;
-    object_t body2;
-    object_t asym = NEW_OBJECT(SYMBOL, new_symbol("A"));
-    object_t bsym = NEW_OBJECT(SYMBOL, new_symbol("B"));
-    object_t mulsym = NEW_OBJECT(SYMBOL, new_symbol("*"));
-    args2 = new_pair(asym, new_pair(bsym, NULLOBJ));
-    body2 = new_pair(mulsym, new_pair(asym, new_pair(bsym, NULLOBJ)));
-    object_t funmultiply = new_function(args2, body2, NULLOBJ, NULLOBJ);
-
-    symbol_t *s = new_symbol("F");
-    s->value = funsum;
-    bind_static(NEW_OBJECT(SYMBOL, s));    
-
-    garbage_collect();
-
-    function_t *ff = free_functions;
-    while (ff != NULL) {
-	if (ff == (function_t *)GET_ADDR(funsum)) {
-	    printf("fail_functions\n");
-	    return;
-	}
-	ff = ff->next;
-    }
-    printf("functions_OK\n");
-}
 
 
 /**
@@ -1056,6 +910,22 @@ void main()
     test_new_float(10);
     test_get_float(91.56);
     test_get_float(-13.4);
+    reset_mem();
+
+    test_new_pair(1, 2);
+    test_new_pair(934, 452);
+    test_new_pair(-24, 45);
+    reset_mem();
+
+    /* test_new_function(1,2,3); */
+    /* test_new_function(143,2312,342); */
+    /* test_new_function(0,-542,233); */
+    /* test_new_function(454,223,6); */
+    /* reset_mem(); */
+
+    test_new_prim_function(1);
+    test_new_prim_function(-23);
+    test_new_prim_function(0);
     reset_mem();
     // Тесты для чисел (большие числа)
     /* test_new_bignumber(1100); */

@@ -172,6 +172,7 @@ typedef struct bignumber_s
 /// Структура функции
 typedef struct function_s
 {
+    object_t descriptor; //дескриптор объекта
     union {
 	object_t args; // аргументы функции
 	int count; // число аргументов для примитива (фиксированных)
@@ -183,13 +184,6 @@ typedef struct function_s
     func0_t func; // указатель на функцию примитив, если = NULL, то функция пользовательская, иначе встроенная
     object_t env; // окружение для переменных
     object_t func_env; // окружение для функций
-    struct function_s *next;// указатель на следующую свободную функцию
-    int free; // Если 1 - функция свободна
-#ifdef X32
-    int pad; // выравнивание 28 + 4
-#else
-    int pad[2]; // выравнивание 56 + 8
-#endif
 } function_t;
 
 typedef struct float_s
@@ -201,16 +195,10 @@ typedef struct float_s
 /// Структура пары
 typedef struct pair_s
 {
+    object_t descriptor; //дескриптор объекта
     object_t left; // левый элемент (элемент списка)
     object_t right; // правый элемент (следующая пара)
-    struct pair_s *next; // указатель на следующую свободную пару
-    int free; // Если 1 - пара свободна
     int print_counter; // счетчик печати
-#ifdef X32
-    int pad[3]; // выравнивание 20 + 12
-#else
-    int pad[8]; // выравнивание 40 + 24
-#endif
 } pair_t;
 
 /// Структура строки

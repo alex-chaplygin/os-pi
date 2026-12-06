@@ -215,25 +215,15 @@ object_t new_continuation(jmp_buf buf)
 /*  */
 object_t new_function(object_t args, object_t body, object_t env, object_t func_env)
 {
-    function_t *func;
-    GARBAGE_COLLECT(total_functions, MAX_FUNCTIONS)    
-    if (last_function == MAX_FUNCTIONS)
-    {
-	if (free_functions == NULL)
-	    error("Error: out of memory: funcs");
-	func = free_functions;
-	free_functions = free_functions->next;
-    } else
-	func = &functions[last_function++];
-    func->next = NULL;
-    func->free = 0;
+    function_t *func = (function_t *)memory_used;
+    func->descriptor = DESCRIPTOR(FUNCTION, 1);
     func->args = args;
     func->body = body;
     func->env = env;
     func->func_env = func_env;
     func->func = NULL;
-    total_functions++;
-    return NEW_OBJECT(FUNCTION, func);
+    memory_used += sizeof(function_t);
+    return (object_t)func;
 }
 
 /**
@@ -244,43 +234,17 @@ object_t new_function(object_t args, object_t body, object_t env, object_t func_
  */
 object_t new_prim_function(func0_t f, int nary, int count)
 {
-    function_t *func;
-    GARBAGE_COLLECT(total_functions, MAX_FUNCTIONS)
-    if (last_function == MAX_FUNCTIONS)
-    {
-	if (free_functions == NULL)
-	    error("Error: out of memory: funcs");
-	func = free_functions;
-	free_functions = free_functions->next;
-    } else
-    func = &functions[last_function++];
-    func->next = NULL;
-    func->free = 0;
+    function_t *func = (function_t *)memory_used;
+    func->descriptor = DESCRIPTOR(FUNCTION, 1);
     func->args = NULLOBJ;
     func->body = NULLOBJ;
     func->func = f;
     func->nary = nary;
     func->count = count;
-    total_functions++;
-    return NEW_OBJECT(FUNCTION, func);
+    memory_used += sizeof(function_t);
+    return (object_t)func;
 }
 
-/**
- * Освобождение памяти для функции
- *
- * @param o  объект для освобождения
- */
-void free_function(function_t *f)
-{
-    if (f == NULL)
-    	error("free_function: null pointer: obj");
-    if (f->free)
-	return;
-    f->next = free_functions;
-    free_functions = f;
-    f->free = 1;
-    total_functions--;
-}
 
 void free_continuation(continuation_t *c)
 {
@@ -319,41 +283,14 @@ object_t new_float(float num)
 /*  */
 object_t new_pair(object_t left, object_t right)
 {
-    pair_t *pair;
-    GARBAGE_COLLECT(total_pairs, MAX_PAIRS)
-    if (last_pair == MAX_PAIRS) {
- 	if (free_pairs == NULL)
- 	    error("Error: out of memory: pairs");
- 	pair = free_pairs;
- 	free_pairs = free_pairs->next;
-    } else
- 	pair = &pairs[last_pair++];
-    pair->next = NULL;
-    pair->free = 0;
+    pair_t *pair = (pair_t *)memory_used;
+    pair->descriptor = DESCRIPTOR(PAIR, 1);
     pair->left = left;
     pair->right = right;
-    total_pairs++;
-    allocated_pairs++;
-    return NEW_OBJECT(PAIR, pair);
+    memory_used += sizeof(pair_t);
+    return (object_t)pair;
 }
 
-/**
- * Освобождение памяти для пары
- *
- * @param p объект для освобождения
- */
-void free_pair(pair_t *p)
-{
-    if (p == NULL)
-    	error("free_pair: null pointer: obj");
-    //printf("free pair: %d %x \n ", p - pairs, p->next);
-    if (p->free)
-	return;
-    p->next = free_pairs;
-    free_pairs = p;
-    p->free = 1;
-    total_pairs--;
-}
 
 /**
  * Создание нового объекта символа
@@ -558,12 +495,12 @@ void mark_object(object_t obj)
 	return;
     int mask = 1 << 31;
     if (TYPE(obj) == PAIR) {
-	pair_t *p = GET_PAIR(obj);
-	if (GET_MARK(p->left) == 1)
-	    return;
-	SET_MARK(p->left);
-	mark_object(p->left);
-	mark_object(p->right);
+	// pair_t *p = GET_PAIR(obj);
+	// if (GET_MARK(p->left) == 1)
+	//     return;
+	// SET_MARK(p->left);
+	// mark_object(p->left);
+	// mark_object(p->right);
     } else if (TYPE(obj) == SYMBOL) {
        symbol_t *s = GET_SYMBOL(obj);
        s->hash_index |= mask;
@@ -581,18 +518,18 @@ void mark_object(object_t obj)
 	//     return;
 	// f->free |= mask;
     } else if (TYPE(obj) == FUNCTION) {
-	function_t *f = GET_FUNCTION(obj);
-        if ((f->free & mask) != 0)
-	    return;
-	mark_object(f->env);
-	mark_object(f->func_env);
-	if (f->func == NULL) {
-#ifndef MACHINE
-	    mark_object(f->body);
-#endif
-	    mark_object(f->args);
-	}
-	f->free |= mask;
+// 	function_t *f = GET_FUNCTION(obj);
+//         if ((f->free & mask) != 0)
+// 	    return;
+// 	mark_object(f->env);
+// 	mark_object(f->func_env);
+// 	if (f->func == NULL) {
+// #ifndef MACHINE
+// 	    mark_object(f->body);
+// #endif
+// 	    mark_object(f->args);
+// 	}
+// 	f->free |= mask;
     } else if (TYPE(obj) == STRING) {
 	string_t *s = GET_STRING(obj);
         if (((s->length) & mask) != 0)
@@ -620,18 +557,18 @@ void sweep()
 	//     free_float(flt);
 	// else flt->free &= ~mask;
     // }
-    function_t *func = functions;
-    for (int i = 0; i < last_function; i++, func++) {
-	if ((func->free & mask) == 0)
-	    free_function(func);
-	else func->free &= ~mask;
-    }
-    pair_t *pair = pairs;
-    for (int i = 0; i < last_pair; i++, pair++) {
-	if (GET_MARK(pair->left) != 1)
-	    free_pair(pair);
-	else CLEAR_MARK(pair->left);
-    }
+    // function_t *func = functions;
+    // for (int i = 0; i < last_function; i++, func++) {
+	// if ((func->free & mask) == 0)
+	//     free_function(func);
+	// else func->free &= ~mask;
+    // }
+    // pair_t *pair = pairs;
+    // for (int i = 0; i < last_pair; i++, pair++) {
+	// if (GET_MARK(pair->left) != 1)
+	//     free_pair(pair);
+	// else CLEAR_MARK(pair->left);
+    // }
     string_t *str = strings;
     for (int i = 0; i < last_string; i++, str++) {
 	if ((str->length & mask) == 0)
@@ -660,24 +597,24 @@ object_t dump_mem(object_t args)
     // 	float_t *flt = &floats[i];
     // 	printf("%d %f,", flt->free, flt->value);
     // }
-    printf("\nfunctions: ");
-    for (int i = 0; i < last_function; i++) {
-    	function_t *func = &functions[i];
-    	printf("free: %d\n", func->free);
-    	printf("args: "); PRINT(func->args);
-    	printf("body: "); PRINT(func->body);
-    	printf("env: "); PRINT(func->env);
-    	printf("func_env: "); PRINT(func->func_env);
-    	printf("----------\n");
-    }
-    printf("pairs: ");
-    for (int i = 0; i < last_pair; i++) {
-        pair_t *pair = &pairs[i];
-    	printf("free: %d\n", pair->free);
-    	printf("left: "); PRINT(pair->left);
-    	printf("right: "); PRINT(pair->right);
-    	printf("----------\n");
-    }
+    // printf("\nfunctions: ");
+    // for (int i = 0; i < last_function; i++) {
+    // 	function_t *func = &functions[i];
+    // 	printf("free: %d\n", func->free);
+    // 	printf("args: "); PRINT(func->args);
+    // 	printf("body: "); PRINT(func->body);
+    // 	printf("env: "); PRINT(func->env);
+    // 	printf("func_env: "); PRINT(func->func_env);
+    // 	printf("----------\n");
+    // }
+    // printf("pairs: ");
+    // for (int i = 0; i < last_pair; i++) {
+    //     pair_t *pair = &pairs[i];
+    // 	printf("free: %d\n", pair->free);
+    // 	printf("left: "); PRINT(pair->left);
+    // 	printf("right: "); PRINT(pair->right);
+    // 	printf("----------\n");
+    // }
     printf("strings: ");
     for (int i = 0; i < last_string; i++) {
     	string_t *str = &strings[i];
