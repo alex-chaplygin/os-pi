@@ -25,6 +25,7 @@
 (defconst +svga-fifo-num-regs+ 291) ; Количество регистров в заголовке FIFO
 ;; Коды команд FIFO
 (defconst +svga-cmd-update+ 1)
+(defconst +svga-cmd-rect-fill+ 2)
 
 (defconst +svga-fifo-next-offset+ 8)
 
@@ -74,7 +75,6 @@
     (write-dword s *svga-fifo-size*) ;; MAX: размер памяти FIFO
     (write-dword s min-offset) ;; NEXT: писать сюда (в начало)
     (write-dword s min-offset) ;; STOP: читать до сюда (в начало)
-    (print `(fifo ,min-offset ,(ostream-data s)))
     (memcpy *svga-fifo-base* (array-addr (ostream-arr s)) 16)))
 
 ;; Инициализация SVGA 
@@ -104,7 +104,7 @@
   ;; Включаем SVGA режим (1 = TRUE)
   (svga-write-reg +svga-reg-enable+ 1)
   ;; Считываем реальную длину строки в байтах. 
-  (setq *svga-pitch* (svga-read-reg +svga-reg-bytes-per-line+)))
+  (setq *svga-pitch* (* width height 4)));;(svga-read-reg +svga-reg-bytes-per-line+)))
 
 (defun svga-command (c)
   "Послать команду в очередь"
@@ -122,5 +122,12 @@
   "Обновление области экрана из фреймбуфера"
   (let ((s (new-stream)))
     (dolist (val (list +svga-cmd-update+ x y width height))
+      (write-dword s val))
+    (svga-command s)))
+
+(defun svga-rect-fill (colour x y width height)
+  "Обновление области экрана из фреймбуфера"
+  (let ((s (new-stream)))
+    (dolist (val (list +svga-cmd-rect-fill+ colour x y width height))
       (write-dword s val))
     (svga-command s)))

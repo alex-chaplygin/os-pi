@@ -1,5 +1,6 @@
-(defvar +screen-depth+ 8) ; число бит на пиксель
+(defvar +screen-depth+ 32) ; число бит на пиксель
 (defvar *draw-bottom-right*) ;Координаты правого нижнего угла перерисовываемой области
+(defvar *graphics-buffer*) ; адрес видеобуфера
 
 (defclass Edge ()
   (cur-x ; текущее пересечение (начало ребра)
@@ -11,34 +12,36 @@
 
 (defun draw-screen ()
   "Перерисовка экрана"
-  (let*  ((x (vec2-x *draw-top-left*))
-	  (y (vec2-y *draw-top-left*))
-	  (width (- (vec2-x *draw-bottom-right*) x))
-	  (height (- (vec2-y *draw-bottom-right*) y)))
+  (let* ((x (vec2-x *draw-top-left*))
+         (y (vec2-y *draw-top-left*))
+         (width (- (vec2-x *draw-bottom-right*) x))
+         (height (- (vec2-y *draw-bottom-right*) y)))
     (when (and (> width 0) (> height 0))
-      (send-graphics-buffer *graphics-buffer* x y width height)))
+      (svga-update x y width height)))
   (screen-reset))
-
+  
 (defun clear-screen ()
   "Очистка экрана"
-  (let ((size (* *screen-height* *screen-width*)))
-    (for i 0 size
-	 (seta *graphics-buffer* i 0)))
-  (send-graphics-buffer *graphics-buffer* 0 0 *screen-width* *screen-height*))
+  (for y 0 *screen-height*
+    (let ((row-addr (+ *graphics-buffer* (* y *svga-pitch*))))
+      (for x 0 (/ *svga-pitch* 4)
+        (mem-set-int (+ row-addr (* x 4)) 0))))
+  (svga-update 0 0 *screen-width* *screen-height*))
 
 (defun init-screen (w h)
   "Инициализация экрана с разрешением w на h"
   (setq *screen-width* w)
   (setq *screen-height* h)
-  (setq *graphics-buffer* (make-array (* w h (/ +screen-depth+ 8))))
-  (bgr-set-res w h +screen-depth+)
-  (clear-screen)
+  (svga-set-mode w h +screen-depth+)
+  (setq *graphics-buffer* *svga-fb-base*)
+  ;;(clear-screen)
   (screen-reset))
 
 (defun set-pixel (x y colour)
   "Установка пикселя"
-  "x y - координаты пикселя, colour - цвет"
-  (seta *graphics-buffer* (+ x (* y *screen-width*)) colour))
+  (let ((ofs (+ (<< (* y *screen-width*) 2) (<< x 2))))
+    (mem-set-int (+ *graphics-buffer* ofs) colour)))
+
 
 (defun mid-point (x1 y1 x2 y2)
   "Алгоритм средней точки"
