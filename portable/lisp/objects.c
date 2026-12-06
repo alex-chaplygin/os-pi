@@ -592,9 +592,7 @@ array_t *new_byte_array(int length)
     array->next = NULL;
     array->free = 0;
     array->data = alloc_region(length);
-    unsigned char *d = (unsigned char *)array->data;
-    for (int i = 0; i < length; i++)
-	*d++ = 0;
+	memset(array->data, 0, length);
     total_arrays++;
     return array;
 }
