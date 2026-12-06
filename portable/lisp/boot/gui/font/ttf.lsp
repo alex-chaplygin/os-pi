@@ -17,13 +17,45 @@
   "Ожидает сигнатуру ttf"
   (parse-or (parse-elem-array +TTF-SIGNATURE1+) (parse-elem-array +TTF-SIGNATURE2+)))
 
+
 (defun ttf-table-tag ()
   "Тег - тип таблицы, 4 символа, преобразуем в строку"
   (parse-app (parse-array 4) #'(lambda (a) (arr-get-str a 0 4))))
 
+(defun cmap-format4 ()
+  "разбор таблици cmap формата 4"
+  (parse-suc 'format4))
+
+(defun cmap-format12 ()
+  "разбор таблици cmap формата 12"
+  (parse-suc 'format12))
+
+(defun cmap-not-format ()
+  "разбор таблици cmap формата отсутсвует"
+  (parse-suc 'not-format))
+
+(defun ttf-cmap-record ()
+  "Запись кодировки таблицы cmap"
+  (&&& platform-id-> #'get-word
+       encoding-id-> #'get-word
+       offset-> #'get-dword
+       subtable-> #'(lambda (s)
+                      (if (or (= platform-id 0) 
+                              (and (= platform-id 3) 
+                                   (or (= encoding-id 1) (= encoding-id 10))))
+                          (let ((res (funcall (parse-or (cmap-format4) (cmap-format12) (cmap-not-format)) 
+                                              (stream-seek s offset 'seek-set))))
+                            (if res (cons (car res) s) nil))
+                       ))
+       return (list platform-id encoding-id offset subtable)))
+
+
 (defun ttf-cmap ()
   "Разбор таблицы отображения символов на глифы (кодировка)"
-  (parse-suc 'CMAP))
+  (&&& version-> #'get-word
+       num-tables-> #'get-word
+       records-> (parse-many-n num-tables (ttf-cmap-record))
+       return (list version num-tables records)))
 
 (defun ttf-table (sig parser)
   "Разбор таблицы с сигнатурой sig. Выполняет перемотку потока на нужную позицию, и вызывает разбор таблицы parser"
