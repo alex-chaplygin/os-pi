@@ -92,14 +92,14 @@ void hash_remove(symbol_t *s)
  * body: (+ X Y)
  * 
  */
-void test_new_function(int num1, int num2, int num3)
+void test_new_function()
 {
     object_t args;
     object_t body;
     printf("test_new_function: ");
-    object_t xsym = new_number(num1);
-    object_t ysym = new_number(num2);
-    object_t plussym = new_number(num3);
+    object_t xsym = NEW_OBJECT(SYMBOL, new_symbol("X"));
+    object_t ysym = NEW_OBJECT(SYMBOL, new_symbol("Y"));
+    object_t plussym = NEW_OBJECT(SYMBOL, new_symbol("+"));
     args = new_pair(xsym, new_pair(ysym, NULLOBJ));
     body = new_pair(plussym, new_pair(xsym, new_pair(ysym, NULLOBJ)));
     object_t nf = new_function(args, body, NULLOBJ, NULLOBJ);
@@ -113,10 +113,10 @@ void test_new_function(int num1, int num2, int num3)
  * body: (+ X Y)
  * 
  */
-void test_new_prim_function(int num1)
+void test_new_prim_function()
 {
-    object_t nn = new_number(num1);
-    object_t pf = new_prim_function(nn, 0, 1);
+    printf("test_new_prim_function: ");
+    object_t pf = new_prim_function((func0_t)new_pair, 0, 1);
     ASSERT(TYPE(pf), FUNCTION);
     PRINT(pf);
 }
@@ -917,15 +917,10 @@ void main()
     test_new_pair(-24, 45);
     reset_mem();
 
-    /* test_new_function(1,2,3); */
-    /* test_new_function(143,2312,342); */
-    /* test_new_function(0,-542,233); */
-    /* test_new_function(454,223,6); */
-    /* reset_mem(); */
+    test_new_function();
+    reset_mem();
 
-    test_new_prim_function(1);
-    test_new_prim_function(-23);
-    test_new_prim_function(0);
+    test_new_prim_function();
     reset_mem();
     // Тесты для чисел (большие числа)
     /* test_new_bignumber(1100); */
