@@ -36,8 +36,8 @@
 	      (seta a (+ 2 (<< x 2)) 0xff)
 	      (seta a (+ 3 (<< x 2)) 0xff))
 	 (memcpy row (array-addr a) size)
+	 (svga-update 0 0 width height)
 	 )
-    (svga-update 0 0 width height)
     ))
 
 (video-test)

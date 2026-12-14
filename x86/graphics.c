@@ -114,7 +114,7 @@ object_t MEMCPY(object_t dst, object_t src, object_t len)
  */
 object_t mem_set_int(object_t dst, object_t src)
 {
-    unsigned int *addr = (unsigned int *)(GET_BIGNUMBER(dst)->value);
+    unsigned int *addr = (unsigned int *)get_value(dst);
     unsigned int val = (unsigned int)get_value(src);
     *addr = val;
     return src;

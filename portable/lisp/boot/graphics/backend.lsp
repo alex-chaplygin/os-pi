@@ -22,11 +22,7 @@
   
 (defun clear-screen ()
   "Очистка экрана"
-  (for y 0 *screen-height*
-    (let ((row-addr (+ *graphics-buffer* (* y *svga-pitch*))))
-      (for x 0 (/ *svga-pitch* 4)
-        (mem-set-int (+ row-addr (* x 4)) 0))))
-  (svga-update 0 0 *screen-width* *screen-height*))
+  (svga-rect-fill 0 0 0 *screen-width* *screen-height*))
 
 (defun init-screen (w h)
   "Инициализация экрана с разрешением w на h"
@@ -34,7 +30,7 @@
   (setq *screen-height* h)
   (svga-set-mode w h +screen-depth+)
   (setq *graphics-buffer* *svga-fb-base*)
-  ;;(clear-screen)
+  (clear-screen)
   (screen-reset))
 
 (defun set-pixel (x y colour)
@@ -210,16 +206,15 @@
 	(set-pixel (round (car curve-point)) (round (cdr curve-point)) colour))
       (setq ti (+ ti step)))))
 
-;; (defun draw-image (image)
-;;   "Вывод изображения в позиции матрицы трансформации"
-;;   (let* ((ctm (get-hash *cur-state* 'ctm))
-;; 	 (p (mat-mul-vec ctm '(0 . 0)))
-;; 	 (ofs (+ (* (vec-y p) *screen-width*) (vec-x p) -1))
-;; 	 (width (image-width image))
-;; 	 (height (image-height image)))
-;;     (for y 0 height
-;; 	 (let ((row (image-row y)))
-;; 	   (for x 0 width
-;; 		(seta *graphics-buffer* ofs (aref row x))
-;; 		(incf ofs))
-;; 	   (setq ofs (+ ofs *screen-width* (- 0 width)))))))
+ (defun draw-image (image x y)
+   "Вывод изображения в позиции матрицы трансформации"
+   (let ((width (<< (image-width image) 2))
+	 (sw (<< *screen-width* 2))
+	 (height (image-height image))
+	 (ofs (+ *graphics-buffer* (<< (* y *screen-width*) 2) (<< x 2)))
+	 (im-ofset (array-addr (image-matrix image))))
+     (print image width sw height *screen-width*)
+     (for y 0 height
+	  (memcpy ofs im-ofset width)
+	  (setq ofs (+ ofs sw))
+	  (setq im-ofses (+ im-ofset width)))))

@@ -1,17 +1,15 @@
-(defun make-image (matrix)
+(defun make-image (matrix w h)
   "Создать изображение с матрицей пикселей. Первое измерение - строки, второе - столбцы."
-  (let ((width (array-size (aref matrix 0)))
-	(height (array-size matrix)))
-    (cons matrix (cons width height))))
+    (list matrix w h))
 
 (defun image-width (i)
   "Получить ширину изображения"
-  (cadr i))
+  (second i))
 
 (defun image-height (i)
   "Получить высоту изображения"
-  (cddr i))
+  (third i))
 
-(defun image-row (i row)
+(defun image-matrix (i)
   "Получить строку пикселей с индексом row изображения"
-  (aref (car i) row))
+  (car i))
