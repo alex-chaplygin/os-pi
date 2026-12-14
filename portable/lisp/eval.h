@@ -1,3 +1,6 @@
+#ifndef EVAL_H
+#define EVAL_H
+
 object_t eval(object_t obj, object_t env);
 object_t funcall(object_t fun, object_t args);
 object_t atom(object_t obj1);
@@ -15,3 +18,13 @@ void print_debug_stack();
 
 extern object_t t;
 extern object_t nil;
+///текущий индекс-буфер для tagbody
+extern int tb_index_buf;
+/// текущий индекс-буфер для catch
+extern int ct_index_buf;
+/// текущее окружение
+extern object_t current_env;
+/// окружение для пользовательских функций
+extern object_t func_env;
+
+#endif

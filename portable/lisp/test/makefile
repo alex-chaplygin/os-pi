@@ -9,7 +9,7 @@ else
 	ASMFLAGS=-f elf32 -g -dTARGET_x86
 endif
 LDFLAGS=-lgcov -lm
-TESTS=/tmp/test_lexer /tmp/test_symbols /tmp/test_objects /tmp/test_parser /tmp/test_eval_int /tmp/test_arrays /tmp/test_arith /tmp/test_str_int /tmp/test_pair /tmp/test_mpa
+TESTS=/tmp/test_lexer /tmp/test_symbols /tmp/test_objects /tmp/test_parser /tmp/test_eval_int /tmp/test_arrays /tmp/test_arith /tmp/test_str_int /tmp/test_pair /tmp/test_mpa /tmp/test_threads
 PROFILE=/tmp/baselisp.lsp
 
 all: $(TESTS)
@@ -34,21 +34,21 @@ all: $(TESTS)
 	gcc $(CFLAGS) $(LDFLAGS) -o $@ $^
 /tmp/switch.o: ../../../x86/switch.asm
 	nasm $(ASMFLAGS) -o $@ $^
-/tmp/test_threads: test_threads.c ../symbols.c ../objects.c ../threads.c ../alloc.c ../bind.c
+/tmp/test_threads: test_threads.c ../eval.c ../symbols.c ../objects.c ../threads.c ../alloc.c ../bind.c /tmp/switch.o
 	gcc $(CFLAGS) $(LDFLAGS) -o $@ $^
-/tmp/test_sys: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c
+/tmp/test_sys: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -D REPL $(LDFLAGS) -o $@
-/tmp/test_comp_d: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c
+/tmp/test_comp_d: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -D REPL -D DEBUG -D VM $(LDFLAGS) -o $@
-/tmp/test_comp: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c
+/tmp/test_comp: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -D REPL -D VM $(LDFLAGS) -o $@
-/tmp/prog: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c /tmp/code.o
+/tmp/prog: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c ../threads.c /tmp/switch.o /tmp/code.o
 	gcc $^ $(CFLAGS) -D MACHINE $(LDFLAGS) -o $@ -no-pie
-/tmp/test_comp_debug: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c
+/tmp/test_comp_debug: test_comp.c ../eval.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../vm.c ../bind.c ../predicates.c ../symbols.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -O0 -D REPL -D VM -D DEBUG -D BIGDEBUG $(LDFLAGS) -o $@
-/tmp/lisp: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c
+/tmp/lisp: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -D DEBUG $(LDFLAGS) -o $@
-/tmp/repl_lisp: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c
+/tmp/repl_lisp: test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c ../threads.c /tmp/switch.o
 	gcc $^ $(CFLAGS) -DREPL -DDEBUG $(LDFLAGS) -o $@
 /tmp/test_mpa: test_mpa.c ../mpa.c
 	gcc $^ $(CFLAGS) $(LDFLAGS) -o $@
@@ -67,8 +67,8 @@ coverage: $(TESTS) /tmp/test_sys
 	for test in $(TESTS); do rm $$test; make $$test; bash -c $$test ; lcov -c -d ../ -o $$test.info ;	done
 	./make_report
 
-profile:
-	gcc test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c $(CFLAGS) $(LDFLAGS) -g -pg -o /tmp/profile
+profile: /tmp/switch.o
+	gcc test_sys.c ../eval.c ../symbols.c ../objects.c ../parser.c ../lexer.c ../arith.c ../str.c ../array.c ../pair.c ../predicates.c ../alloc.c ../error.c ../bind.c ../threads.c /tmp/switch.o $(CFLAGS) $(LDFLAGS) -g -pg -o /tmp/profile
 	make -C .. $(PROFILE)
 	for i in `seq 1 1`; do /tmp/profile <$(PROFILE)  ; mv gmon.out gmon.out.$$i ; done
 	gprof -s /tmp/profile gmon.out.*

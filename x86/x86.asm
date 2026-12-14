@@ -30,11 +30,11 @@ global a_isrAlignmentCheckException
 global a_isrMachineCheckException
 global a_isrNonExistent
 global a_syscall
-global save_regs, restore_regs
 global inb, outb, inw, outw, indw, outdw, inw_arr, outw_arr
 global a_timer
 global disable_interrupts, enable_interrupts
 global a_keyboard_interrupt
+global a_ether_interrupt
 global get_sp
 global _setjmp, longjmp
 global sinf, cosf, roundf, sqrtf
@@ -92,13 +92,6 @@ stack_pointer:	resd 1;		/**< указатель стека */
 regs:	resd 64;	/**< буфер регистров */
 endstruc	
 	;; сохранение регистров
-save_regs:
-	ret
-
-	;; восстановление регистров
-restore_regs:
-	ret
-				; переключаем контекст
 
 ; сохранение состояния стека
 _setjmp:
@@ -261,6 +254,7 @@ a_isrMachineCheckException: exception 18
 a_isrNonExistent: exception 19
 
 a_keyboard_interrupt: interrupt 21h	
+a_ether_interrupt: interrupt 2Bh
 	
 kernel_code dw 0
 

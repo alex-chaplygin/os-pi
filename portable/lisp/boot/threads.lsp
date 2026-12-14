@@ -1,29 +1,52 @@
-;; Реализация зеленых потоков через продолжения
+;; Библиотека потоков и мьютексов.
+;;
+;; Примитивы потоков и семафоров реализованы на C (threads.c) и доступны
+;; без загрузки этой библиотеки:
+;;
+;;   (thread-spawn <fun>), (thread-yield), (thread-kill <id>),
+;;   (thread-id), (thread-state <id>)
+;;   (sem-create <count>), (sem-wait <sem>), (sem-signal <sem>)
+;;
+;; Приостановка и возобновление потоков (thread-pause, thread-resume)
+;; - внутренние механизмы планировщика, из Lisp недоступны: потоки
+;; блокируются только на семафорах.
 
-;; Список потоков, каждый является объектом-продолжением
-(defvar *threads*) 
+;; Мьютексы - тонкая обертка над одноместным семафором с отслеживанием
+;; владельца. Мьютекс: (MUTEX <id семафора> <id потока-владельца | nil>).
+;; Владелец записывается после захвата (между возвратом sem-wait и записью
+;; уступки не происходит - кооперативная многозадачность атомарна).
 
-(defun thread-exit ()
-  "Остановка текущего потока"
-  (print `(threads ,*threads*))
-  (when *threads*
-    (let ((cont (car *threads*)))
-      (setq *threads* (cdr *threads*))
-      (if (functionp cont) (funcall cont nil) (call-continuation cont nil)))))
+(defun mutex-create ()
+  "Создает свободный мьютекс"
+  (list 'MUTEX (sem-create 1) nil))
 
-(defun fork(fn &rest args)
-  "Запустить функцию fn в новом потоке с аргументами args"
-  "Поток принудительно остановится когда функция завершится"
-  (print `(fork ,fn ,args))
-  (setq *threads* (append *threads* (list #'(lambda (x)
-					      (apply fn args)
-					      (thread-exit))))))
+(defun mutex-owner (mutex)
+  "Идентификатор потока-владельца или nil, если мьютекс свободен"
+  (caddr mutex))
 
-(defun yield ()
-  "Передача управления на следующий поток"
-  (call/cc #'(lambda (cont)
-	       (setq *threads* (append *threads* (list cont)))
-	       (thread-exit)))
-  )
+(defun mutex-lock (mutex)
+  "Захватывает мьютекс текущим потоком, блокируя до освобождения"
+  (let ((owner (mutex-owner mutex)))
+    (when (and owner (= owner (thread-id)))
+      (error "mutex-lock: recursive lock")))
+  (sem-wait (cadr mutex))
+  (rplaca (cddr mutex) (thread-id)))
 
-					  
+(defun mutex-unlock (mutex)
+  "Освобождает мьютекс; только поток-владелец может освободить"
+  (let ((owner (mutex-owner mutex)))
+    (unless (and owner (= owner (thread-id)))
+      (error "mutex-unlock: not owner")))
+  (rplaca (cddr mutex) nil)
+  (sem-signal (cadr mutex)))
+
+(defmacro mutex (m &rest body)
+  "Захватывает мьютекс m на время выполнения body, затем освобождает"
+  "Возвращает значение последней формы body"
+  (let ((lock (gensym))
+	(res (gensym)))
+    `(let ((,lock ,m))
+       (mutex-lock ,lock)
+       (let ((,res (progn ,@body)))
+	 (mutex-unlock ,lock)
+	 ,res))))

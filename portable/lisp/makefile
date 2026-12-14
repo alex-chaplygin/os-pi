@@ -1,6 +1,6 @@
 include boot/common.mak
 SHELL=bash
-SRC=parser.o lexer.o objects.o symbols.o eval.o arith.o array.o str.o pair.o predicates.o alloc.o mpa.o error.o bind.o vm.o
+SRC=parser.o lexer.o objects.o symbols.o eval.o arith.o array.o str.o pair.o predicates.o alloc.o mpa.o error.o bind.o vm.o threads.o
 CFLAGS=-g -m32 -nostdlib -nodefaultlibs -Wno-builtin-declaration-mismatch -I../include -MD -D OS -D X32 -DVM -D DEBUG -fno-stack-protector -fstack-check=no
 
 all: $(SRC) subdirs vmlisp

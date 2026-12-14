@@ -5,6 +5,7 @@
 #include "objects.h"
 #include "cont.h"
 #include "eval.h"
+#include "threads.h"
 
 extern jmp_buf repl_buf;
 
@@ -15,8 +16,6 @@ void print_debug_lines();
  */
 int check_error_handler(object_t str)
 {
-    extern catch_t catch_buffers[MAX_CATCH_SIZE];
-    extern int ct_index_buf;
     for (int i = ct_index_buf; i < MAX_CATCH_SIZE; i++) {
         object_t tag = catch_buffers[i].tag;
         if (TYPE(tag) == SYMBOL && !strcmp(GET_SYMBOL(tag)->str, "ERROR")) {
@@ -62,6 +61,7 @@ void error(char *str, ...)
 	PRINT(current_env);
 #endif
     }
+    thread_on_error();
     longjmp(repl_buf, 1);
 }
 

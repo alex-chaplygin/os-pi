@@ -6,7 +6,7 @@ typedef char *va_list;		/**< Тип - строка из параметров */
 /// Инициализация параметров
 #define va_start(cur_arg, args) *((char *)(cur_arg = (char *)&args))
 /// Извлечение параметра
-#define va_arg(cur_arg, type) *((type *)(cur_arg += sizeof(type)))
+#define va_arg(cur_arg, type) (*(type *)(((cur_arg) += sizeof(type)) - sizeof(type) + sizeof(char *)))
 /// Конец обработки параметров
 #define va_end(cur_arg) cur_arg = NULL
 

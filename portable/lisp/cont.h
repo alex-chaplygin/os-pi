@@ -1,3 +1,8 @@
+#ifndef CONT_H
+#define CONT_H
+
+#include <setjmp.h>
+
 #define MAX_CONT_STACK (1024 * 16)
 
 /// Объект - продолжение
@@ -23,3 +28,10 @@ typedef struct {
 
 object_t new_continuation(jmp_buf buf);
 void free_continuation(continuation_t *c);
+
+/// точка вычисления меток tagbody
+extern continuation_t *tagbody_buffers;
+/// точка вычисления меток catch
+extern catch_t *catch_buffers;
+
+#endif
