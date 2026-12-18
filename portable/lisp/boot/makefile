@@ -5,7 +5,7 @@ SUBDIRS=graphics
 
 all: /tmp/baselisp.lsp /tmp/key.lsp
 
-all-tests: lib-test list-test oop-test str-test array-test vec2-test queue-test parser-test huffman-test math-test bin-reader bin-tree-test regex-test
+all-tests: lib-test list-test oop-test str-test array-test vec2-test queue-test parser-test huffman-test math-test bin-reader bin-tree-test regex-test trie-test
 
 # модульные тесты двумерного вектора
 vec2-test: $(BASELISP) math.lsp $(TEST) test/vec2.lsp
@@ -96,6 +96,10 @@ regex-test: $(BASELISP) fa/nfa.lsp stream.lsp parser.lsp regex.lsp $(TEST) test/
 	/tmp/lisp </tmp/regex
 # модульные тесты - потоки
 threads-test: $(BASELISP) threads.lsp $(TEST) test/threads.lsp
+	make -C ../test /tmp/lisp
+	cat $^ | /tmp/lisp
+# модульные тесты префиксного дерева
+trie-test: $(BASELISP) trie.lsp $(TEST) test/trie.lsp
 	make -C ../test /tmp/lisp
 	cat $^ | /tmp/lisp
 
