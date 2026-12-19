@@ -1,9 +1,9 @@
 ; платформо-зависимые макросы
-;; %ifidn __OUTPUT_FORMAT__, elf32	
-;;     %define TARGET_x86
-;; %elifidn __OUTPUT_FORMAT__, elf64
-;;     %define TARGET_x86_64
-;; %endif
+%ifidn __OUTPUT_FORMAT__, elf32
+    %define TARGET_x86
+%elifidn __OUTPUT_FORMAT__, elf64
+    %define TARGET_x86_64
+%endif
 
 %define _AX 0
 %define _BX 1

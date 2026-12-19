@@ -14,6 +14,9 @@
 #include "predicates.h"
 #include "bind.h"
 #include "arith.h"
+#ifdef VM
+#include "threads.h"
+#endif
 #ifdef OS
 #include "../../include/x86/sys.h"
 #endif
@@ -37,14 +40,26 @@ int *program_memory;
 object_t *const_memory;
 //Указатель, ссылающийся на память, в которой хранятся глобальные переменные
 object_t *global_var_memory;
+#ifdef MACHINE
 //Стек, хранящий объекты любых типов
 object_t stack[STACK_SIZE];
+// Стек для catch (используется напрямую из x86-64/code.asm)
+vm_catch_t catch_stack[STACK_SIZE];
+#else
+// Стеки по умолчанию для главного потока VM (до создания потоков или без них)
+static object_t default_vm_stack[STACK_SIZE];
+static vm_catch_t default_vm_catch_stack[STACK_SIZE];
+// Указатель на базу стека текущего потока VM
+object_t *stack = default_vm_stack;
+// Указатель на базу стека catch текущего потока VM
+vm_catch_t *catch_stack = default_vm_catch_stack;
+#endif
+// Размер текущего стека VM в элементах
+int vm_stack_size = STACK_SIZE;
 //Указатель на вершину стека
 object_t *stack_top;
-// Стек для catch
-catch_t catch_stack[STACK_SIZE];
 // Указатель стека catch
-catch_t *catch_top;
+vm_catch_t *catch_top;
 //Хранит указатель на текущую выполняемую инструкцию
 int *pc_reg;
 //Хранит результат последней операции
@@ -85,6 +100,11 @@ struct prim {
     add2, 2, sub2, 2, mul2, 2, DIV2, 2, bitwise_and2, 2, bitwise_or2, 2, bitwise_xor2, 2,
     arrayp, 1, stringp, 1, lisp_eval, 1, floatp, 1, charp, 1,
     alloc_bytes, 1, array_addr, 1,
+#ifdef VM
+    thread_spawn, 1, thread_yield, 0, thread_kill, 1,
+    current_thread_id, 0, thread_state, 1,
+    sem_create, 1, sem_wait, 1, sem_signal, 1,
+#endif
 #ifdef OS
     INB, 1,
     INW, 1,
@@ -160,11 +180,17 @@ void vm_init(int *prog_mem, int prog_size, object_t *const_mem, int const_c, int
     global_var_memory = alloc_region(global_var_count * sizeof(object_t));
     global_var_memory[0] = t;
     global_var_memory[1] = const_memory[1] = NULLOBJ;
+#ifndef MACHINE
+    stack = default_vm_stack;
+    catch_stack = default_vm_catch_stack;
+#endif
+    vm_stack_size = STACK_SIZE;
     pc_reg = program_memory;
     acc_reg = NULLOBJ;
-    stack_top = stack + STACK_SIZE - 1;
-    catch_top = catch_stack + STACK_SIZE - 1;
+    stack_top = stack + vm_stack_size - 1;
+    catch_top = catch_stack + vm_stack_size - 1;
     frame_reg = NULLOBJ;
+    func_reg = NULLOBJ;
     working = 1;
 }
 
@@ -692,7 +718,7 @@ void throw_inst()
     printf("THROW ");
     PRINT(label);
 #endif       
-    while (++catch_top < catch_stack + STACK_SIZE)
+    while (++catch_top < catch_stack + vm_stack_size)
 	if (catch_top->label == label) {
 	    pc_reg = program_memory + catch_top->addr;
 	    frame_reg = catch_top->frame_reg;
@@ -813,7 +839,7 @@ void vm_dump()
     printf("PC: %d\n", pc_reg - program_memory);
 #ifndef MACHINE    
     printf("STACK: \n");
-    for (int i = stack_top - stack + 1; i < STACK_SIZE; i++) {
+    for (int i = stack_top - stack + 1; i < vm_stack_size; i++) {
     	o = stack[i];
     	PRINT(o);
     }
@@ -845,7 +871,7 @@ void garbage_collect()
 {
     int i;
     object_t *c;
-    catch_t *ct;
+    vm_catch_t *ct;
     extern int total_arrays;
     extern object_t consts;
     extern object_t static_bind[];
@@ -862,17 +888,21 @@ void garbage_collect()
     for (i = 0, c = global_var_memory; i < global_var_count; i++)
 	mark_object(*c++);
     //    printf("mark stack\n");
-    for (i = stack_top - stack + 1, c = stack_top + 1; i < STACK_SIZE; i++)
-	mark_object(*c++);
-    for (i = catch_top - catch_stack + 1, ct = catch_top + 1; i < STACK_SIZE; i++, ct++) {
-	mark_object(ct->label);
-	/* mark_object(ct->frame_reg); */
-	/* for (i = ct->stack_top - stack + 1, c = stack_top + 1; i < STACK_SIZE; i++) */
-	/*     mark_object(*c++); */
-    }
+    if (stack != NULL && stack_top != NULL)
+        for (i = stack_top - stack + 1, c = stack_top + 1; i < vm_stack_size; i++)
+            mark_object(*c++);
+    if (catch_stack != NULL && catch_top != NULL)
+        for (i = catch_top - catch_stack + 1, ct = catch_top + 1; i < vm_stack_size; i++, ct++) {
+            mark_object(ct->label);
+            /* mark_object(ct->frame_reg); */
+            /* for (i = ct->stack_top - stack + 1, c = stack_top + 1; i < vm_stack_size; i++) */
+            /*     mark_object(*c++); */
+        }
     //    printf("mark registers\n");
     mark_object(acc_reg);
     mark_object(frame_reg);
+    mark_object(func_reg);
+    threads_gc_mark_vm();
     //    printf("sweep\n");
     sweep();
 #ifdef VMDEBUG
@@ -910,9 +940,9 @@ void vm_run()
  */
 object_t check_vm_error_handler(object_t str)
 {
-    extern catch_t catch_stack[STACK_SIZE];
-    extern catch_t *catch_top;
-    for (int i = catch_top - catch_stack + 1; i < STACK_SIZE; i++) {
+    if (catch_stack == NULL || catch_top == NULL)
+        return NULLOBJ;
+    for (int i = catch_top - catch_stack + 1; i < vm_stack_size; i++) {
         object_t label = catch_stack[i].label;
         if (TYPE(label) == SYMBOL && !strcmp(GET_SYMBOL(label)->str, "ERROR")) {
             push(label);

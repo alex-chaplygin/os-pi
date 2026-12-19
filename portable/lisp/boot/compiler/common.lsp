@@ -6,6 +6,7 @@
     (make-array . 1) (make-string . 2) (array-size . 1) (aref . 2) (seta . 3) (sets . 3)
     (symbolp . 1) (integerp . 1) (pairp . 1) (functionp . 1) (gensym . 0) (apply . 2) (round . 1) (~ . 1)
     (+ . 2) (- . 2) (* . 2) (/ . 2) (& . 2) (bitor . 2) (^ . 2) (arrayp . 1) (stringp . 1) (eval . 1) (floatp . 1) (charp . 1) (alloc . 1) (array-addr . 1)
+    (thread-spawn . 1) (thread-yield . 0) (thread-kill . 1) (thread-id . 0) (thread-state . 1) (sem-create . 1) (sem-wait . 1) (sem-signal . 1)
     (inb . 1) (inw . 1) (indw . 1) (insw . 2) (outb . 2) (outw . 2) (outdw . 2) (outsw . 2) (set-cursor . 2) (set-color . 1) (set-back-color . 1) (hide-cursor . 0) (show-cursor . 0) (set-int-handler . 2) (send-text-buffer . 5) (send-graphics-buffer . 5) (memcpy . 3) (interrupt-return . 0) (mem-set-int . 2)))
 ;; список примитивов с переменным количеством аргументов
 (defvar *nary-primitives*
