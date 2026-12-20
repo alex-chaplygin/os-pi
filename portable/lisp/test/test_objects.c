@@ -272,40 +272,6 @@ void test_new_pair(int num1, int num2)
 //     ASSERT(free_floats, (float_t *)GET_ADDR(o));
 // }
 
-/**
- * Проверка корректности работы сборщика мусора
- * относительно массивов.
- * Заполнить хранилище массивов, освободить два объекта,
- * создать два массива, проверить
- * что адреса новых и освобождённых идентичны
- */
-void test_free_array()
-{
-    printf("test_free_array: ");
-    reset_mem();
-    
-    for (int i = last_array; i < MAX_ARRAYS - MAX_ARRAYS / 2; i++)
-        new_array(make_list(2));
-
-    array_t *a1 = &arrays[0];
-    array_t *a2 = &arrays[5];
-    free_array(a1);
-    free_array(a2);
-    ASSERT(free_arrays, a2);
-    ASSERT(free_arrays->next, a1);
-    ASSERT(free_arrays->next->next, NULL);
-}
-
-
- /**
-  * Создание нового символа и проверка его
-  */
-void test_new_symbol() 
-{
-    printf("test_new_symbol: ");
-    symbol_t *s = new_symbol("abc");
-    ASSERT(strcmp(s->str, "abc"), 0);
-}
 
 object_t p1;
 
@@ -532,60 +498,16 @@ void test_objects_new_null()
  * Создать новую строку
  * Проверить длину строи и данные
  */
-void test_new_string()
+void test_new_string(char *str)
 {
     printf("test_new_string: ");
-    string_t *s = new_string("abc");
-    ASSERT(s->length, 3);
-    ASSERT(strcmp(s->data, "abc"), 0);
+    object_t s = new_string(str);
+    ASSERT(LEN(s), strlen(str));
+    ASSERT(strcmp(GET_STRING(s)->data, str), 0);
 }
 
 
-/**
- * Проверка корректности функции освобождения строки
- * Создать строку, освободить её, проверить список свбодных строк
- */
-void test_free_string()
-{
-    printf("test_free_string: ");
-    reset_mem();
-    string_t *str = new_string("ffffff");
-    free_string(str);
-    ASSERT(free_strings, str);
-    ASSERT(free_strings->next, NULL);
-}
 
-/*
- * Создать символ B
- * Присвоить ему значение - строка "abc"
- * Создать ещё две строки
- * Выполнить сборку мусора
- * Проверить, что объект не в списке свободных строк
- */
-void test_garbage_collect_strings() 
-{ 
-    printf("test_garbage_collect_strings: "); 
-    reset_mem(); 
-    symbol_t *s = new_symbol("B"); 
-    string_t *obj1 = new_string("abc"); 
-    string_t *obj2 = new_string("ff"); 
-    string_t *obj3 = new_string("cc"); 
-    s->value = NEW_OBJECT(STRING, obj1);
-    bind_static(NEW_OBJECT(SYMBOL, s));    
-    garbage_collect(); 
-    string_t *fs = free_strings; 
-    while (fs != NULL) { 
-	printf("%s->", fs->data); 
-	if (!strcmp(fs->data, "abc")) { 
-	    printf("fail_string\n"); 
-	    return; 
-	} 
-	fs = fs->next; 
-    } 
-    printf("strings_OK\n"); 
-    ASSERT(regions->free, 0); 
-    ASSERT((regions->next != NULL), 1); 
-}
 
 /*
  * Создать символ B
@@ -630,58 +552,50 @@ object_t make_list(int num)
 {
     object_t o = new_number(num);
     if (num == 1)
-	return new_pair(o, NULLOBJ);
+	    return new_pair(o, NULLOBJ);
     return new_pair(o, make_list(num - 1));
 }
 
 /**
  * Создать пустой массив заданной длины и проверить все ли элементы с пустым значением 
  *
- * @param length = 8
+ * @param length = int
  */
-void test_new_empty_array()
+void test_new_empty_array(int length)
 {
     printf("test_new_empty_array: ");
-    int length = 8;
     object_t arr = new_empty_array(length);
+    ASSERT(LEN(arr),length);
     for(int i = 0; i < length; i++) 
-	ASSERT(GET_ARRAY(arr)->data[i], NULLOBJ);	   
+	ASSERT(GET_ARRAY(arr)->data[i], NULLOBJ);
+    
 }
 
-
-/*
- * Создать символ B
- * Присвоить ему значение - массив из трех элементов
- * Создать ещё два массива - 10 элементов и 20 элементов
- * Выполнить сборку мусора
- * Проверить, что объект не в списке свободных массивов
+/**
+ * Создать массив заданного списка и проверить все ли элементы соответствуют исходному списку 
+ *
+ * @param num - число элементов в массиве
  */
-void test_garbage_collect_arrays()
-{
-    printf("test_garbage_collect_arrays: ");
-    reset_mem();
-    symbol_t *s = new_symbol("B");
-    array_t *obj1 = new_array(make_list(3));
-    array_t *obj2 = new_array(make_list(10));
-    array_t *obj3 = new_array(make_list(20));
-    s->value = NEW_OBJECT(ARRAY, obj1);
-    bind_static(NEW_OBJECT(SYMBOL, s));    
-    garbage_collect();
-    array_t *fa = free_arrays;
-    while (fa != NULL)
-    {
-        if (fa == GET_ARRAY(s->value))
-        {
-            printf("fail_array\n");
-            return;
-        }
-        fa = fa->next;
-    }
-    printf("array_OK\n");
-    ASSERT(GET_ARRAY(s->value)->length, 3);
-    ASSERT(regions->free, 0);
-    ASSERT((regions->next != NULL), 1);
+void test_new_array(int num){
+    printf("test_new_array: ");
+    object_t arr = new_array(make_list(num));
+    ASSERT(LEN(arr), num);
+    for(int i = 0; i < num; i++) 
+	    ASSERT(get_value(GET_ARRAY(arr)->data[i]), num-i);
 }
+
+/**
+ * Создать байтовый массив заданного размера 
+ *
+ * @param length - число элементов в массиве
+ */
+void test_new_byte_array(int length){
+    printf("test_new_byte_array: ");
+    object_t arr = new_byte_array(length);
+    ASSERT(LEN(arr), length);
+}
+
+
 
 /*
  * Создать символ B
@@ -921,6 +835,27 @@ void main()
     reset_mem();
 
     test_new_prim_function();
+    reset_mem();
+
+    test_new_string("abc");
+    test_new_string("aasdgdasdc");
+    test_new_string("");
+    test_new_string("Hello world!");
+    reset_mem();
+
+    test_new_empty_array(1);
+    test_new_empty_array(10);
+    test_new_empty_array(5);
+    reset_mem();
+
+    test_new_array(5);
+    test_new_array(10);
+    test_new_array(1);
+    reset_mem();
+
+    test_new_byte_array(4);
+    test_new_byte_array(10);
+    test_new_byte_array(1);
     reset_mem();
     // Тесты для чисел (большие числа)
     /* test_new_bignumber(1100); */

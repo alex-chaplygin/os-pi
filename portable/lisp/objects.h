@@ -78,6 +78,7 @@ typedef unsigned char byte;
 //#define TYPE(obj) (((*(int *)((obj) & (0xFFFFFFFF << MARK_BIT)))>>2) & 0b1111)
 //#define TYPE(obj) (((*(int *)GET_ADDR(obj))>>2) & 0b1111)
 #define TYPE(obj) ((*(GET_ADDR(obj))) & 0xf)
+#define LEN(obj) ((*(object_t*)(obj)) >> 4)
 #define POINTER_TYPE(obj) (obj & 0x3)
 #define DESCRIPTOR(type, len) ((object_t)((type) | ((len) << 4)))
 /// Установить бит пометки
@@ -204,25 +205,17 @@ typedef struct pair_s
 /// Структура строки
 typedef struct string_s
 {
+    object_t descriptor;
     char *data; //данные строки
-    int length; //длина строки
-    struct string_s *next; //указатель на следующую свободную строку
-    int free; // Если 1 - строка свободна
-#ifdef X32
-    int pad[4]; // выравнивание 16 + 16
-#endif
+    // int length; //длина строки
 } string_t; //структура строки
 
 /// Структура массива
 typedef struct array_s
 {
+    object_t descriptor;
     object_t *data; // Данные массива
-    int length; // Длина массива
-    struct array_s *next; // Указатель на следующий свободный массив
-    int free; // Если 1 - массив свободен
-#ifdef X32
-    int pad[4]; // выравнивание 16 + 16
-#endif
+    // int length; // Длина массива
 } array_t;
 
 
@@ -280,10 +273,11 @@ void free_symbol(symbol_t *s);
 void free_function(function_t *f);
 void print_free_objs();
 void print_free_pairs();
-string_t *new_string(char *str);
+object_t new_string(char *str);
 void free_string(string_t *s);
-array_t *new_array(object_t list);
-array_t *new_empty_array(int length);
+object_t new_array(object_t list);
+object_t new_byte_array(int length);
+object_t new_empty_array(int length);
 void free_array(array_t *a);
 object_t print_gc_stat(object_t o);
 int need_grabage_collect();

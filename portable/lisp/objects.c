@@ -348,44 +348,32 @@ void free_symbol(symbol_t *s)
  *
  * @return указатель на объект строки
  */
-string_t *new_string(char *str)
+object_t new_string(char *str)
 {
-    string_t *string;
-    GARBAGE_COLLECT(total_strings, MAX_STRINGS)
-    if (last_string == MAX_STRINGS) {
-	if (free_strings == NULL)
-	    error("Error: out of memory: strings");
-	string = free_strings;
-	free_strings = free_strings->next;
-    } else
-	string = &strings[last_string++];
-    string->length = strlen(str);
-    string->data = alloc_region(string->length + 1);
+    string_t *string = (string_t *)memory_used;
+    int len = strlen(str);
+    string->descriptor = DESCRIPTOR(STRING, len);
+    //string->length = strlen(str);
+    string->data = alloc_region(len + 1);
     strcpy(string->data, str);
-    string->next = NULL;
-    string->free = 0;
-    total_strings++;
-    return string;
+    memory_used += sizeof(string_t);
+    return (object_t)string;
 }
 
-/**
- * Освобождение памяти для строки
+/** Создание нового объекта байтового массива
  *
- * @param s объект для освобождения
+ * @param length - длина массива
+ *
+ * @return указатель на объект
+
  */
-void free_string(string_t *s)
-{
-    if (s == NULL) {
-    	error("free_string: null pointer");
-    	return;
-    }
-    if (s->free)
-	return;
-    s->next = free_strings;
-    free_strings = s;
-    s->free = 1;
-    free_region(s->data);
-    total_strings--;
+object_t new_byte_array(int length){
+    array_t *array=(array_t *)memory_used;
+    array->descriptor = DESCRIPTOR(ARRAY, length);
+    array->data=alloc_region(length);
+    memset(array->data, 0, length);
+    memory_used += sizeof(array_t);
+    return (object_t)array;
 }
 
 /** Создание нового объекта массива
@@ -395,35 +383,27 @@ void free_string(string_t *s)
  * @return указатель на объект
 
  */
-array_t *new_array(object_t list)
+object_t new_array(object_t list)
 {
-    pair_t *pairs;
-    array_t *array;
-    GARBAGE_COLLECT(total_arrays, MAX_ARRAYS)
-    if (last_array == MAX_ARRAYS) {
-	if (free_arrays == NULL)
-	    error("Error: out of memory: arrays");
-	array = free_arrays;
-	free_arrays = free_arrays->next;
-    } else
-	array = &arrays[last_array++];
-    array->length = 0;
-    array->next = NULL;
-    array->free = 0;
+    array_t *array=(array_t *)memory_used;
+    
+    // array->length = 0;
+    int len = 0;
     object_t a = list;
     while (a != NULLOBJ) {
-	array->length++;
-	a = TAIL(a);
+	    len++;
+	    a = TAIL(a);
     }
-    array->data = alloc_region(array->length * sizeof(object_t));
+    array->descriptor = DESCRIPTOR(ARRAY, len);
+    array->data = alloc_region(len * sizeof(object_t));
     object_t *d = array->data;
     a = list;
     while (a != NULLOBJ) {
-	*d++ = FIRST(a);
-	a = TAIL(a);
+	    *d++ = FIRST(a);
+	    a = TAIL(a);
     }
-    total_arrays++;
-    return array;
+    memory_used += sizeof(array_t);
+    return (object_t)array;
 }
 
 /**
@@ -433,50 +413,20 @@ array_t *new_array(object_t list)
  *
  * @return указатель на объект массива
  */
-array_t *new_empty_array(int length)
+object_t new_empty_array(int length)
 {
-    array_t *array;
-    if (length < 0)
-	error("make-array: negative length");
-    GARBAGE_COLLECT(total_arrays, MAX_ARRAYS)
-    if (last_array == MAX_ARRAYS) {
-	if (free_arrays == NULL)
-	    error("Error: out of memory: arrays");
-	array = free_arrays;
-	free_arrays = free_arrays->next;
-    } else
-	array = &arrays[last_array++];
-    array->length = length;
-    array->next = NULL;
-    array->free = 0;
-    array->data = alloc_region(array->length * sizeof(object_t));
+    array_t *array = (array_t *)memory_used;
+    array->descriptor = DESCRIPTOR(ARRAY, length);
+    // array->length = length;
+    array->data = alloc_region(length * sizeof(object_t));
     object_t *d = array->data;
     for (int i = 0; i < length; i++)
 	*d++ = NULLOBJ;
-    total_arrays++;
-    return array;
+    memory_used += sizeof(array_t);
+    return (object_t)array;
 }
 
-/**
- * Освобождение памяти для массива
- *
- * @param s объект для освобождения
- */
-void free_array(array_t *a)
-{
-    if (a == NULL) {
-    	error("free_array: null pointer");
-    	return;
-    }
-    if (a->free)
-	return;
-    a->next = free_arrays;
-    free_arrays = a;
-    a->free = 1;
-    total_arrays--;
-    free_region(a->data);
-    //    printf("free array %d free = %x\n", a - arrays, free_arrays);
-}
+
 /**
  * Пометить объект как используемый
  * Для маленьких чисел - не хранится
@@ -531,17 +481,17 @@ void mark_object(object_t obj)
 // 	}
 // 	f->free |= mask;
     } else if (TYPE(obj) == STRING) {
-	string_t *s = GET_STRING(obj);
-        if (((s->length) & mask) != 0)
-	    return;
-	s->length |= mask;
+	// string_t *s = GET_STRING(obj);
+    //     if (((s->length) & mask) != 0)
+	//     return;
+	// s->length |= mask;
     } else if (TYPE(obj) == ARRAY) {
-	array_t *a = GET_ARRAY(obj);
-        if (((a->length) & mask) != 0)
-	    return;
-	for (int i = 0; i < a->length; i++)
-	    mark_object(a->data[i]);
-	a->length |= mask;
+	// array_t *a = GET_ARRAY(obj);
+    //     if (((a->length) & mask) != 0)
+	//     return;
+	// for (int i = 0; i < a->length; i++)
+	//     mark_object(a->data[i]);
+	// a->length |= mask;
     }
 }
 
@@ -569,18 +519,18 @@ void sweep()
 	//     free_pair(pair);
 	// else CLEAR_MARK(pair->left);
     // }
-    string_t *str = strings;
-    for (int i = 0; i < last_string; i++, str++) {
-	if ((str->length & mask) == 0)
-	    free_string(str);
-	else str->length &= ~mask;
-    }
-    array_t *arr = arrays;
-    for (int i = 0; i < last_array; i++, arr++) {
-	if ((arr->length & mask) == 0)
-	    free_array(arr);
-	else arr->length &= ~mask;
-    }
+    // string_t *str = strings;
+    // for (int i = 0; i < last_string; i++, str++) {
+	// if ((str->length & mask) == 0)
+	//     free_string(str);
+	// else str->length &= ~mask;
+    // }
+    // array_t *arr = arrays;
+    // for (int i = 0; i < last_array; i++, arr++) {
+	// if ((arr->length & mask) == 0)
+	//     free_array(arr);
+	// else arr->length &= ~mask;
+    // }
     symbol_t *symb = symbols;
     for (int i = 0; i < last_symbol; i++, symb++) {
        if ((symb->hash_index & mask) == 0)
@@ -615,25 +565,25 @@ object_t dump_mem(object_t args)
     // 	printf("right: "); PRINT(pair->right);
     // 	printf("----------\n");
     // }
-    printf("strings: ");
-    for (int i = 0; i < last_string; i++) {
-    	string_t *str = &strings[i];
-    	printf("%d %d %s\n,", str->free, str->length, str->data);
-    }
-    printf("\narrays: ");
-    for (int i = 0; i < last_array; i++) {
-    	array_t *arr = &arrays[i];
-	printf("num: %d\n", i);
-    	printf("free: %d\n", arr->free);
-    	printf("length: %d\n", arr->length);
-    	printf("data: ");
-	if (!arr->free)
-	    for (int j = 0; j < arr->length; j++) {
-		print_obj(arr->data[j]);
-		printf(" ");
-	    }
-    	printf("-----------\n");
-    }
+    // printf("strings: ");
+    // for (int i = 0; i < last_string; i++) {
+    // 	string_t *str = &strings[i];
+    // 	printf("%d %d %s\n,", str->free, str->length, str->data);
+    // }
+    // printf("\narrays: ");
+    // for (int i = 0; i < last_array; i++) {
+    // 	array_t *arr = &arrays[i];
+	// printf("num: %d\n", i);
+    // 	printf("free: %d\n", arr->free);
+    // 	printf("length: %d\n", arr->length);
+    // 	printf("data: ");
+	// if (!arr->free)
+	//     for (int j = 0; j < arr->length; j++) {
+	// 	print_obj(arr->data[j]);
+	// 	printf(" ");
+	//     }
+    // 	printf("-----------\n");
+    // }
     printf("symbols: ");
     symbol_t *symb = symbols;
     for (int i = 0; i < last_symbol; i++, symb++)
@@ -710,10 +660,10 @@ void print_array(object_t obj)
 {
     array_t *a = (array_t*)(GET_ADDR(obj));
     int len;
-    len = a->length;
+    len = LEN(a);
     for (int i = 0; i < len; i++) {
     	print_obj(a->data[i]);
-    	if (i < a->length - 1)
+    	if (i < len - 1)
     	    printf(" ");
     }
 }
