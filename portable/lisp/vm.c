@@ -56,6 +56,13 @@ object_t func_reg;
 //хранит флаг работы машины
 int working = 1;
 
+extern object_t symbol_table;
+
+object_t get_symbol_table()
+{
+    return symbol_table;
+}
+
 // Таблица примитивов
 // Должна соответствовать таблице компилятора boot/compiler/common.lsp
 struct prim {
@@ -105,6 +112,7 @@ struct prim {
     MEMCPY, 3,
     halt_return, 0,
     mem_set_int, 2,
+    get_symbol_table, 0,
 #endif
 };
 
@@ -395,7 +403,6 @@ static inline void call(int *addr)
  */
 object_t search_sym_table(object_t addr)
 {
-    extern object_t symbol_table;
     object_t o = symbol_table;
     object_t p;
     while (o != NULLOBJ) {
@@ -857,6 +864,7 @@ void garbage_collect()
     mark_object(debug_stack);
 #endif
     mark_object(consts);
+    mark_object(symbol_table);
     for (i = 0, c = static_bind; i < last_static; i++)
 	mark_object(*c++);    
     for (i = 0, c = global_var_memory; i < global_var_count; i++)
