@@ -46,13 +46,10 @@ object_t stack[STACK_SIZE];
 // Стек для catch (используется напрямую из x86-64/code.asm)
 vm_catch_t catch_stack[STACK_SIZE];
 #else
-// Стеки по умолчанию для главного потока VM (до создания потоков или без них)
-static object_t default_vm_stack[STACK_SIZE];
-static vm_catch_t default_vm_catch_stack[STACK_SIZE];
 // Указатель на базу стека текущего потока VM
-object_t *stack = default_vm_stack;
+object_t *stack = NULL;
 // Указатель на базу стека catch текущего потока VM
-vm_catch_t *catch_stack = default_vm_catch_stack;
+vm_catch_t *catch_stack = NULL;
 #endif
 // Размер текущего стека VM в элементах
 int vm_stack_size = STACK_SIZE;
@@ -181,8 +178,10 @@ void vm_init(int *prog_mem, int prog_size, object_t *const_mem, int const_c, int
     global_var_memory[0] = t;
     global_var_memory[1] = const_memory[1] = NULLOBJ;
 #ifndef MACHINE
-    stack = default_vm_stack;
-    catch_stack = default_vm_catch_stack;
+    if (stack == NULL)
+        stack = alloc_region(STACK_SIZE * sizeof(object_t));
+    if (catch_stack == NULL)
+        catch_stack = alloc_region(STACK_SIZE * sizeof(vm_catch_t));
 #endif
     vm_stack_size = STACK_SIZE;
     pc_reg = program_memory;

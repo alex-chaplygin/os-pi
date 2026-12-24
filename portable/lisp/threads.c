@@ -68,11 +68,10 @@ void free_thread(thread_t *thread)
     thread->catch_buffers = NULL;
     thread->stack = NULL;
 #ifdef VM
-    if (thread != threads && thread->vm_stack != NULL)
-    {
+    if (thread->vm_stack != NULL)
         free_region(thread->vm_stack);
+    if (thread->vm_catch_stack != NULL)
         free_region(thread->vm_catch_stack);
-    }
     thread->vm_stack = NULL;
     thread->vm_catch_stack = NULL;
     thread->vm_stack_size = 0;
