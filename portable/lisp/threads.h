@@ -3,8 +3,11 @@
 
 #include "objects.h"
 #include "cont.h"
+#ifdef VM
+#include "vm.h"
+#endif
 
-/// Индексы сохраняемых регистров процессора
+/// Индексы сохраняемых регистров процессора (и регистров VM в режиме -DVM)
 enum {
     _AX,
     _BX,
@@ -26,12 +29,27 @@ enum {
 #endif
     _IP,
     _FLAGS,
+#ifdef VM
+    _VM_PC,
+    _VM_ACC,
+    _VM_FRAME,
+    _VM_FUNC,
+    _VM_SP,
+    _VM_CATCH_SP,
+#endif
     NUM_REGS
 };
 
+/// Тип исполнения потока
 typedef enum {
-    RUNNING,
-    PAUSED
+    THREAD_INTERP,		/**< Поток интерпретатора (eval) */
+    THREAD_VM			/**< Поток виртуальной машины (байткод) */
+} ThreadType;
+
+/// Состояния потока исполнения
+typedef enum {
+    RUNNING,			/**< Поток готов к выполнению */
+    PAUSED			/**< Поток приостановлен (ждет семафора) */
 } ThreadState;
 
 /// Семафор с очередью ждущих потоков.
@@ -77,6 +95,13 @@ typedef struct thread_s
     sem_t *waiting_on;			/**< Семафор, на котором поток стоит (NULL - не ждет) */
     struct thread_s *wait_prev;	/**< Предыдущий ждущий в очереди семафора */
     struct thread_s *wait_next;	/**< Следующий ждущий в очереди семафора */
+
+    ThreadType type;			/**< Тип исполнения (THREAD_INTERP / THREAD_VM) */
+#ifdef VM
+    object_t *vm_stack;			/**< База стека VM (NULL для THREAD_INTERP) */
+    vm_catch_t *vm_catch_stack;		/**< База стека catch VM */
+    int vm_stack_size;			/**< Размер стека VM в элементах */
+#endif
 } thread_t;
 
 /// Максимальное количество потоков
@@ -112,5 +137,6 @@ void free_dead_threads();
 void kill_current_thread();
 void thread_finish(object_t result);
 void thread_on_error();
+void threads_gc_mark_vm();
 
 #endif

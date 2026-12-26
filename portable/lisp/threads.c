@@ -16,16 +16,20 @@ extern int ct_index_buf;
 extern continuation_t *tagbody_buffers;
 extern catch_t *catch_buffers;
 
+/// Хранилище структур потоков
 thread_t threads[MAX_THREADS];
 
+/// Стек неинициализированных свободных слотов потоков
 thread_t *free_threads = NULL;
+/// Количество активных потоков в кольце планировщика
 int total_threads = 1;
+/// Указатель на текущий выполняемый поток
 thread_t *current_thread = threads;
 
+/// Хранилище структур семафоров
 sem_t sems[MAX_SEMS];
+/// Стек свободных слотов семафоров
 static sem_t *free_sems = NULL;
-
-thread_t *dead_threads = NULL;
 
 /**
  * Выделяет динамическую память для буферов потока
@@ -38,7 +42,15 @@ void alloc_thread(thread_t *thread)
     thread->tagbody_buffers = alloc_region(sizeof(continuation_t) * MAX_TAGBODY_SIZE);
     thread->catch_buffers = alloc_region(sizeof(catch_t) * MAX_CATCH_SIZE);
     thread->stack = alloc_region(MAX_THREAD_STACK_SIZE);
+#ifdef VM
+    thread->vm_stack = NULL;
+    thread->vm_catch_stack = NULL;
+    thread->vm_stack_size = 0;
+#endif
 }
+
+/// Стек завершенных (мертвых) потоков, ожидающих очистки или переиспользования
+thread_t *dead_threads = NULL;
 
 /**
  * Освобождает динамическую память буферов и стека потока
@@ -55,6 +67,16 @@ void free_thread(thread_t *thread)
     thread->tagbody_buffers = NULL;
     thread->catch_buffers = NULL;
     thread->stack = NULL;
+#ifdef VM
+    if (thread != threads && thread->vm_stack != NULL)
+    {
+        free_region(thread->vm_stack);
+        free_region(thread->vm_catch_stack);
+    }
+    thread->vm_stack = NULL;
+    thread->vm_catch_stack = NULL;
+    thread->vm_stack_size = 0;
+#endif
 }
 
 /**
@@ -90,6 +112,20 @@ void save_env(thread_t *from)
 #ifdef DEBUG
     from->debug_stack = debug_stack;
 #endif
+#ifdef VM
+    if (from->type == THREAD_VM)
+    {
+        from->regs[_VM_PC] = (object_t)pc_reg;
+        from->regs[_VM_ACC] = acc_reg;
+        from->regs[_VM_FRAME] = frame_reg;
+        from->regs[_VM_FUNC] = func_reg;
+        from->regs[_VM_SP] = (object_t)stack_top;
+        from->regs[_VM_CATCH_SP] = (object_t)catch_top;
+        from->vm_stack = stack;
+        from->vm_catch_stack = catch_stack;
+        from->vm_stack_size = vm_stack_size;
+    }
+#endif
 }
 
 /**
@@ -109,6 +145,25 @@ void restore_env(thread_t *to)
     ct_index_buf = to->ct_index_buf;
 #ifdef DEBUG
     debug_stack = to->debug_stack;
+#endif
+#ifdef VM
+    if (to->type == THREAD_VM)
+    {
+        pc_reg = (int *)to->regs[_VM_PC];
+        acc_reg = to->regs[_VM_ACC];
+        frame_reg = to->regs[_VM_FRAME];
+        func_reg = to->regs[_VM_FUNC];
+        stack = to->vm_stack;
+        stack_top = (object_t *)to->regs[_VM_SP];
+        catch_stack = to->vm_catch_stack;
+        catch_top = (vm_catch_t *)to->regs[_VM_CATCH_SP];
+        vm_stack_size = to->vm_stack_size;
+    }
+    else
+    {
+        catch_stack = NULL;
+        catch_top = NULL;
+    }
 #endif
 }
 
@@ -172,15 +227,34 @@ int get_thread_id(object_t thread_id)
     return id;
 }
 
+/**
+ * Возвращает идентификатор текущего выполняемого потока
+ *
+ * @return Идентификатор потока (Lisp-число)
+ */
 object_t current_thread_id()
 {
     return new_number(current_thread - threads);
 }
 
+#ifdef VM
+/**
+ * Точка входа скомпилированного VM-потока: выполняет замыкание fun
+ * до его возврата и завершает поток с результатом из acc_reg.
+ *
+ * @param fun - скомпилированная функция потока
+ */
+static void vm_thread_entry(object_t fun)
+{
+    vm_apply(fun, NULLOBJ);
+    thread_finish(acc_reg);
+}
+#endif
+
 /**
  * Создает новый поток и ставит в конец очереди потоков
  *
- * @param fun - функция потока (лямбда)
+ * @param fun - функция потока (лямбда или выражение)
  *
  * @return ID созданного потока
  */
@@ -230,11 +304,40 @@ object_t thread_spawn(object_t fun)
     thread->wait_prev = NULL;
     thread->wait_next = NULL;
 
-    // Для объекта FUNCTION вызываем funcall(fun, NULLOBJ) напрямую,
-    // для произвольного Lisp-выражения вызываем eval(fun, current_env)
+    // Определяем тип потока: скомпилированная VM-функция имеет числовой адрес body
+#ifdef VM
+    int is_vm = (TYPE(fun) == FUNCTION && TYPE(GET_FUNCTION(fun)->body) == NUMBER);
+    thread->type = is_vm ? THREAD_VM : THREAD_INTERP;
+#else
+    thread->type = THREAD_INTERP;
+#endif
+
+    // Для VM-потока запускаем vm_thread_entry(fun);
+    // для FUNCTION интерпретатора — funcall(fun, NULLOBJ);
+    // для произвольного Lisp-выражения — eval(fun, current_env)
     object_t entry = (object_t)eval;
     object_t arg1 = fun;
     object_t arg2 = current_env;
+#ifdef VM
+    if (thread->type == THREAD_VM)
+    {
+        if (thread->vm_stack == NULL)
+        {
+            thread->vm_stack_size = VM_THREAD_STACK_SIZE;
+            thread->vm_stack = alloc_region(sizeof(object_t) * VM_THREAD_STACK_SIZE);
+            thread->vm_catch_stack = alloc_region(sizeof(vm_catch_t) * VM_THREAD_STACK_SIZE);
+        }
+        thread->regs[_VM_PC] = (object_t)program_memory;
+        thread->regs[_VM_ACC] = NULLOBJ;
+        thread->regs[_VM_FRAME] = NULLOBJ;
+        thread->regs[_VM_FUNC] = NULLOBJ;
+        thread->regs[_VM_SP] = (object_t)(thread->vm_stack + thread->vm_stack_size - 1);
+        thread->regs[_VM_CATCH_SP] = (object_t)(thread->vm_catch_stack + thread->vm_stack_size - 1);
+        entry = (object_t)vm_thread_entry;
+        arg2 = NULLOBJ;
+    }
+    else
+#endif
     if (TYPE(fun) == FUNCTION)
     {
         entry = (object_t)funcall;
@@ -650,23 +753,10 @@ void thread_on_error()
 }
 
 /**
- * Инициализация потоков
+ * Инициализация главного потока (нулевого слота) и его буферов
  */
-void init_threads()
+static void init_main_thread()
 {
-    free_dead_threads();
-    dead_threads = NULL;
-    register_func("THREAD-SPAWN", (func0_t)thread_spawn, 0, 1);
-    register_func("THREAD-YIELD", (func0_t)thread_yield, 0, 0);
-    register_func("THREAD-WAIT", (func0_t)thread_wait, 0, 1);
-    register_func("THREAD-KILL", (func0_t)thread_kill, 0, 1);
-    register_func("THREAD-ID", (func0_t)current_thread_id, 0, 0);
-    register_func("THREAD-STATE", (func0_t)thread_state, 0, 1);
-    register_func("SEM-CREATE", (func0_t)sem_create, 0, 1);
-    register_func("SEM-WAIT", (func0_t)sem_wait, 0, 1);
-    register_func("SEM-SIGNAL", (func0_t)sem_signal, 0, 1);
-
-    // инициализация главного потока
     current_thread = threads;
     current_thread->free = 0;
     current_thread->state = RUNNING;
@@ -683,9 +773,54 @@ void init_threads()
     tagbody_buffers = current_thread->tagbody_buffers;
     catch_buffers = current_thread->catch_buffers;
 
-    total_threads = 1;
+#ifdef VM
+    current_thread->type = THREAD_VM;
+    current_thread->vm_stack = stack;
+    current_thread->vm_catch_stack = catch_stack;
+    current_thread->vm_stack_size = vm_stack_size;
+#else
+    current_thread->type = THREAD_INTERP;
+#endif
 
-    // заполнение free_sems
+    total_threads = 1;
+}
+
+/**
+ * Помечает для сборщика мусора стеки и регистры всех неактивных VM-потоков
+ */
+void threads_gc_mark_vm()
+{
+#ifdef VM
+    for (int i = 0; i < MAX_THREADS; i++)
+    {
+        thread_t *t = threads + i;
+        if (t == current_thread || t->free || t->type != THREAD_VM)
+            continue;
+        mark_object(t->function);
+        mark_object(t->regs[_VM_ACC]);
+        mark_object(t->regs[_VM_FRAME]);
+        mark_object(t->regs[_VM_FUNC]);
+        if (t->vm_stack != NULL)
+        {
+            object_t *sp = (object_t *)t->regs[_VM_SP];
+            for (int j = sp - t->vm_stack + 1; j < t->vm_stack_size; j++)
+                mark_object(t->vm_stack[j]);
+        }
+        if (t->vm_catch_stack != NULL)
+        {
+            vm_catch_t *ct = (vm_catch_t *)t->regs[_VM_CATCH_SP];
+            for (int j = ct - t->vm_catch_stack + 1; j < t->vm_stack_size; j++)
+                mark_object(t->vm_catch_stack[j].label);
+        }
+    }
+#endif
+}
+
+/**
+ * Инициализация стека свободных слотов семафоров
+ */
+static void init_sems()
+{
     free_sems = sems;
     sem_t *free_sem;
     for (free_sem = free_sems; free_sem < sems + MAX_SEMS - 1; free_sem++)
@@ -693,20 +828,44 @@ void init_threads()
         free_sem->next = free_sem + 1;
         free_sem->free = 1;
     }
-    // явное указание последнего свободного семафора
     free_sem->next = NULL;
     free_sem->free = 1;
+}
 
-    // заполнение free_threads
-    free_threads = threads + 1; // первый свободный поток после нулевого (главного) потока
+/**
+ * Инициализация стека свободных слотов потоков (кроме главного)
+ */
+static void init_free_threads()
+{
+    free_threads = threads + 1;
     thread_t *free_thread;
     for (free_thread = free_threads; free_thread < threads + MAX_THREADS - 1; free_thread++)
     {
         free_thread->next = free_thread + 1;
         free_thread->free = 1;
     }
-
-    // явное указание последнего свободного потока
     free_thread->next = NULL;
     free_thread->free = 1;
+}
+
+/**
+ * Инициализация потоков и семафоров
+ */
+void init_threads()
+{
+    free_dead_threads();
+    dead_threads = NULL;
+    register_func("THREAD-SPAWN", (func0_t)thread_spawn, 0, 1);
+    register_func("THREAD-YIELD", (func0_t)thread_yield, 0, 0);
+    register_func("THREAD-WAIT", (func0_t)thread_wait, 0, 1);
+    register_func("THREAD-KILL", (func0_t)thread_kill, 0, 1);
+    register_func("THREAD-ID", (func0_t)current_thread_id, 0, 0);
+    register_func("THREAD-STATE", (func0_t)thread_state, 0, 1);
+    register_func("SEM-CREATE", (func0_t)sem_create, 0, 1);
+    register_func("SEM-WAIT", (func0_t)sem_wait, 0, 1);
+    register_func("SEM-SIGNAL", (func0_t)sem_signal, 0, 1);
+
+    init_main_thread();
+    init_sems();
+    init_free_threads();
 }
