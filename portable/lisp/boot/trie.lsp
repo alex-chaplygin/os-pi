@@ -24,6 +24,13 @@
   "Вернуть новое дерево с добавленной строкой str"
   (trie-add-str trie str))
 
+(defun trie-from-symbols (symbols)
+  "Построить префиксное дерево из таблицы символов"
+  (let ((tree (make-trie)))
+    (dolist (entry symbols)
+      (setq tree (trie-add tree (symbol-name (car entry)))))
+    tree))
+
 (defun trie-str (trie pre)
   "Найти все строки с префиксом pre"
   (let ((prefix (str-toupper pre))
