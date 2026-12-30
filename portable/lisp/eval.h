@@ -10,6 +10,7 @@ object_t apply(object_t fun, object_t args);
 object_t call_form(func0_t f, object_t args, int nary, int args_count, int count);
 object_t lisp_eval(object_t args);
 object_t throw(object_t tage, object_t res);
+object_t get_symbol_table();
 void init_eval();
 #ifdef DEBUG
 extern object_t debug_stack;
@@ -26,5 +27,7 @@ extern int ct_index_buf;
 extern object_t current_env;
 /// окружение для пользовательских функций
 extern object_t func_env;
+
+extern object_t symbol_table;
 
 #endif

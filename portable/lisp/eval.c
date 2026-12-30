@@ -63,7 +63,6 @@ object_t return_obj = NULLOBJ;
 unsigned char *stack_start;
 #ifdef VM
 object_t vm_run_func(int addr, object_t args);
-extern object_t symbol_table;
 #endif
 #ifdef DEBUG
 /// Стек
@@ -1119,6 +1118,17 @@ object_t call_continuation(object_t cont, object_t value)
     longjmp(c->buffer, 1);
 }
 
+/** 
+ * Примитив - получить таблицу символов
+ *
+ * @return таблицу символов
+ */
+object_t get_symbol_table()
+{
+    extern object_t symbol_table;
+    return symbol_table;
+}
+
 /*  
  * инициализация примитивов  
  */
@@ -1147,6 +1157,9 @@ void init_eval()
     register_func("FUNCTION", function, 0, 1);
     register_func("CALL/CC", callcc, 0, 1);
     register_func("CALL-CONTINUATION", call_continuation, 0, 2);
+#ifdef OS
+    register_func("GET-SYMBOL-TABLE", get_symbol_table, 0, 0);
+#endif
     t = NEW_SYMBOL("T"); 
     nil = NULLOBJ;
     bind_static(t);
