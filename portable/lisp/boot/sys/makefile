@@ -1,6 +1,6 @@
 include ../common.mak
 include ../fs/makefile
-CONSOLE = $(BASELISP) $(PARSER) ../posstream.lsp compiler/lexer.lsp compiler/parser.lsp keyboard.lsp terminal.lsp
+CONSOLE = $(BASELISP) $(PARSER) ../posstream.lsp compiler/lexer.lsp compiler/parser.lsp ../trie.lsp keyboard.lsp terminal.lsp
 NET = $(BASELISP) pci.lsp net/ethernet.lsp
 SHELL = bash
 VPATH := .. ../fs
